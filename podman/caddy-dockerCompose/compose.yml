@@ -1,22 +1,24 @@
+name: caddy
+
 services:
-  schwab_oauth_tls:
+  caddy:
     image: ${CADDY_IMAGE:-docker.io/library/caddy:2-alpine}
-    container_name: schwab_oauth_tls
+    container_name: caddy
     restart: unless-stopped
 
     labels:
-      dashboard.name: "Schwab OAuth TLS"
-      dashboard.description: "HTTPS callback gateway for the active trading runtime"
+      dashboard.name: "Caddy HTTPS Proxy"
+      dashboard.description: "Configurable HTTPS reverse proxy"
       dashboard.web_app: "false"
 
     ports:
-      - "${SCHWAB_CALLBACK_BIND_ADDRESS:-127.0.0.1}:${SCHWAB_CALLBACK_HOST_PORT:-8010}:${SCHWAB_CALLBACK_HOST_PORT:-8010}"
+      - "${CADDY_BIND_ADDRESS:-127.0.0.1}:${CADDY_HOST_PORT:-8010}:${CADDY_HOST_PORT:-8010}"
 
     environment:
-      SCHWAB_CALLBACK_TLS_HOST: ${SCHWAB_CALLBACK_TLS_HOST:-127.0.0.1}
-      SCHWAB_CALLBACK_HOST_PORT: ${SCHWAB_CALLBACK_HOST_PORT:-8010}
-      SCHWAB_CALLBACK_PATH: ${SCHWAB_CALLBACK_PATH:-/schwab/callback}
-      OAUTH_UPSTREAM_ACTIVE: ${OAUTH_UPSTREAM_ACTIVE:-host.containers.internal:8002}
+      CADDY_TLS_HOST: ${CADDY_TLS_HOST:-127.0.0.1}
+      CADDY_HOST_PORT: ${CADDY_HOST_PORT:-8010}
+      CADDY_ROUTE_PATH: ${CADDY_ROUTE_PATH:-/*}
+      CADDY_UPSTREAM: ${CADDY_UPSTREAM:-host.containers.internal:8002}
 
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
@@ -29,4 +31,4 @@ services:
 networks:
   dbnetwork:
     external: true
-    name: ${TRADING_NETWORK_NAME:-stock_trading_dbnetwork}
+    name: ${SERVICES_NETWORK_NAME:-shared_services}

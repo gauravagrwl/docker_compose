@@ -3,7 +3,7 @@ sources:
   podman_logs:
     type: docker_logs
     docker_host: unix:///var/run/docker.sock
-    include_containers: ["stock_trading", "percent_app"]
+    include_containers: ["${CONTAINER_LOG_INCLUDE_PREFIX}"]
 transforms:
   tag_container:
     type: remap

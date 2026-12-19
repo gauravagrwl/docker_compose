@@ -1,3 +1,5 @@
+name: observability
+
 services:
   clickhouse:
     image: ${CLICKHOUSE_IMAGE:-docker.io/clickhouse/clickhouse-server:25.8}
@@ -17,7 +19,7 @@ services:
       - "${DOCKER_DATA_ROOT:-/Users/gauravagrwl/Documents/lab/docker_data}/podman_clickhouse_server_logs:/var/log/clickhouse-server"
       - ./clickhouse/init.sh:/docker-entrypoint-initdb.d/01-observability.sh:ro
     healthcheck:
-      test: ["CMD-SHELL", "clickhouse-client --user observability_admin --password \"$$CLICKHOUSE_PASSWORD\" --query 'SELECT 1 FROM observability.trading_logs LIMIT 0'"]
+      test: ["CMD-SHELL", "clickhouse-client --user observability_admin --password \"$$CLICKHOUSE_PASSWORD\" --query 'SELECT 1 FROM observability.application_logs LIMIT 0'"]
       interval: 10s
       timeout: 5s
       retries: 20
@@ -58,6 +60,4 @@ services:
       - "${DOCKER_DATA_ROOT:-/Users/gauravagrwl/Documents/lab/docker_data}/podman_vector_data:/var/lib/vector"
       - ./vector/sources.yml:/etc/vector/conf.d/sources.yml:ro
       - ./vector/clickhouse.yml:/etc/vector/conf.d/clickhouse.yml:ro
-      - ${STOCK_TRADING_LOGS:?Set STOCK_TRADING_LOGS}:/var/log/stock_trading:ro
-      - ${STOCK_TRADING_LOCAL_LOGS:?Set STOCK_TRADING_LOCAL_LOGS}:/var/log/stock_trading_local:ro
-      - ${PERCENT_APP_LOGS:?Set PERCENT_APP_LOGS}:/var/log/percent_local_files:ro
+      - "${CONTAINER_LOGS_ROOT:?Set CONTAINER_LOGS_ROOT in .env}:/var/log/applications:ro"

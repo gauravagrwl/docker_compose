@@ -10,7 +10,7 @@ sinks:
     inputs: [clickhouse_row]
     endpoint: http://clickhouse:8123
     database: observability
-    table: trading_logs
+    table: application_logs
     auth:
       strategy: basic
       user: vector_writer

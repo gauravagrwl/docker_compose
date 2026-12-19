@@ -38,11 +38,11 @@ ingester = services["ingester"]
 networks = ingester.get("networks") or {"default": {}}
 if isinstance(networks, list):
     networks = {name: {} for name in networks}
-networks["trading_ingest"] = {"aliases": ["signoz-ingester"]}
+networks["shared_ingest"] = {"aliases": ["signoz-ingester"]}
 ingester["networks"] = networks
-compose.setdefault("networks", {})["trading_ingest"] = {
+compose.setdefault("networks", {})["shared_ingest"] = {
     "external": True,
-    "name": "trading_signoz_ingest",
+    "name": "signoz_ingest",
 }
 if "default" in networks:
     compose["networks"].setdefault("default", {})

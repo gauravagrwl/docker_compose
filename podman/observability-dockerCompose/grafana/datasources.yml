@@ -1,7 +1,7 @@
 apiVersion: 1
 datasources:
-  - name: Trading Logs (ClickHouse)
-    uid: trading-clickhouse
+  - name: Application Logs (ClickHouse)
+    uid: application-clickhouse
     type: grafana-clickhouse-datasource
     access: proxy
     isDefault: true
@@ -13,10 +13,10 @@ datasources:
       secure: false
       username: grafana_reader
       defaultDatabase: observability
-      defaultTable: trading_logs
+      defaultTable: application_logs
       logs:
         defaultDatabase: observability
-        defaultTable: trading_logs
+        defaultTable: application_logs
         otelEnabled: false
         timeColumn: event_time
         levelColumn: level

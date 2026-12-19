@@ -1,6 +1,8 @@
 # Optional; read-only bind does not make the Podman API itself read-only.
 services:
   vector:
+    environment:
+      CONTAINER_LOG_INCLUDE_PREFIX: ${CONTAINER_LOG_INCLUDE_PREFIX:?Set a container name prefix in .env}
     security_opt:
       - label=disable
     volumes:

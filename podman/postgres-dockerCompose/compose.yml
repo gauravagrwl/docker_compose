@@ -17,7 +17,7 @@ services:
 
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-admin}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in podman/.env to match the app}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in podman/.env}
       POSTGRES_DB: ${POSTGRES_DB:-postgres}
       POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C.UTF-8"
 
@@ -69,11 +69,9 @@ services:
       start_period: 10s
 
     networks:
-      dbnetwork:
-        aliases:
-          - market_db # Temporary compatibility for older containerized app configurations.
+      - dbnetwork
 
 networks:
   dbnetwork:
     external: true
-    name: ${TRADING_NETWORK_NAME:-stock_trading_dbnetwork}
+    name: ${SERVICES_NETWORK_NAME:-shared_services}

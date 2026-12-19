@@ -16,7 +16,7 @@
   clickhouse-client --user "$CLICKHOUSE_USER" --password "$CLICKHOUSE_PASSWORD" --multiquery <<SQL
 CREATE DATABASE IF NOT EXISTS observability;
 
-CREATE TABLE IF NOT EXISTS observability.trading_logs
+CREATE TABLE IF NOT EXISTS observability.application_logs
 (
     event_time DateTime64(6, 'UTC'),
     ingested_at DateTime64(6, 'UTC') DEFAULT now64(6),
@@ -27,23 +27,20 @@ CREATE TABLE IF NOT EXISTS observability.trading_logs
     message String,
     logger String,
     event_type String,
-    trading_signal_id Nullable(Int64),
     user_id Nullable(Int64),
-    provider_account_id Nullable(Int64),
-    provider LowCardinality(String),
-    strategy_name LowCardinality(String),
-    symbol LowCardinality(String),
+    request_id String,
+    trace_id String,
     file String,
     raw_json String
 )
 ENGINE = MergeTree
 PARTITION BY toYYYYMM(event_time)
 ORDER BY (application, event_time, stream)
-TTL toDateTime(ingested_at) + INTERVAL 30 DAY DELETE;
+TTL toDateTime(ingested_at) + INTERVAL 15 DAY DELETE;
 
 CREATE USER IF NOT EXISTS vector_writer IDENTIFIED WITH sha256_password BY '$CLICKHOUSE_VECTOR_PASSWORD';
 CREATE USER IF NOT EXISTS grafana_reader IDENTIFIED WITH sha256_password BY '$CLICKHOUSE_GRAFANA_PASSWORD';
-GRANT INSERT ON observability.trading_logs TO vector_writer;
+GRANT INSERT ON observability.application_logs TO vector_writer;
 GRANT SELECT ON observability.* TO grafana_reader;
 CREATE SETTINGS PROFILE IF NOT EXISTS grafana_reader_profile
 SETTINGS readonly = 1, max_execution_time CHANGEABLE_IN_READONLY TO grafana_reader;

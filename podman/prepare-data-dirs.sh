@@ -13,7 +13,7 @@ for dir in \
   podman_caddy_data podman_caddy_config \
   podman_clickhouse_data podman_clickhouse_server_logs \
   podman_grafana_data podman_vector_data podman_vector_signoz_data \
-  podman_signoz_data
+  podman_signoz_data container_logs
 do
   if [ -L "$root/$dir" ]; then
     echo "Refusing symlink data directory: $root/$dir" >&2

@@ -4,5 +4,5 @@ services:
     security_opt:
       - label=disable
     volumes:
-      - ../shared/vector/container-logs.yml:/etc/vector/conf.d/container-logs.yml:ro
+      - ./vector/container-logs.yml:/etc/vector/conf.d/container-logs.yml:ro
       - ${PODMAN_SOCKET:?Set PODMAN_SOCKET to the socket path inside the Podman engine VM}:/var/run/docker.sock:ro

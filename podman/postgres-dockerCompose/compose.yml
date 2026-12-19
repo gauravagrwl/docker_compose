@@ -1,13 +1,15 @@
+name: postgres
+
 services:
-  market_db:
+  postgres:
     image: ${TIMESCALE_IMAGE:-docker.io/timescale/timescaledb:2.15.0-pg16}
-    container_name: market_db
+    container_name: postgres
     restart: unless-stopped
     shm_size: "${POSTGRES_SHM_SIZE:-2gb}"
 
     labels:
-      dashboard.name: "Trading TimescaleDB"
-      dashboard.description: "PostgreSQL/TimescaleDB trading database"
+      dashboard.name: "PostgreSQL / TimescaleDB"
+      dashboard.description: "Shared PostgreSQL/TimescaleDB server"
       dashboard.web_app: "false"
 
     ports:
@@ -16,7 +18,7 @@ services:
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-admin}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in podman/.env to match the app}
-      POSTGRES_DB: ${POSTGRES_DB:-market_db}
+      POSTGRES_DB: ${POSTGRES_DB:-postgres}
       POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C.UTF-8"
 
     command:
@@ -57,7 +59,7 @@ services:
       - log_min_duration_statement=${POSTGRES_LOG_MIN_DURATION_STATEMENT:-2000}
 
     volumes:
-      - "${DOCKER_DATA_ROOT:-/Users/gauravagrwl/Documents/lab/docker_data}/podman_market_db_data:/var/lib/postgresql/data"
+      - "${DOCKER_DATA_ROOT:-/Users/gauravagrwl/Documents/lab/docker_data}/podman_postgres_data:/var/lib/postgresql/data"
 
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
@@ -67,7 +69,9 @@ services:
       start_period: 10s
 
     networks:
-      - dbnetwork
+      dbnetwork:
+        aliases:
+          - market_db # Temporary compatibility for older containerized app configurations.
 
 networks:
   dbnetwork:

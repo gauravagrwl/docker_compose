@@ -31,7 +31,7 @@ All explicit persistent Podman data is bind-mounted from the existing host root:
 
 ```text
 /Users/gauravagrwl/Documents/lab/docker_data/
-├── podman_market_db_data/
+├── podman_postgres_data/
 ├── podman_redis_runtime_data/
 ├── podman_caddy_data/
 ├── podman_caddy_config/
@@ -192,7 +192,7 @@ data directories to apply changes.
 
 ## 3. Optional: existing PostgreSQL / TimescaleDB in Grafana
 
-If `market_db` is running on the same Podman machine, Grafana can directly query it
+If `postgres` is running on the same Podman machine, Grafana can directly query it
 without copying any data. Confirm the existing network (default
 `stock_trading_dbnetwork`) exists, then add the override:
 
@@ -200,8 +200,8 @@ without copying any data. Confirm the existing network (default
 podman compose --env-file .env -p trading-observability -f observability-dockerCompose/compose.yml -f observability-dockerCompose/compose.grafana-postgres.yml up -d
 ```
 
-In Grafana add a PostgreSQL data source: host `market_db:5432`, database
-`market_db`, using a separate read-only PostgreSQL user. If PostgreSQL runs under
+In Grafana add a PostgreSQL data source: host `postgres:5432`, database
+`market_test` (or your configured database), using a separate read-only PostgreSQL user. If PostgreSQL runs under
 Docker or natively instead, use a reachable host endpoint such as
 `host.containers.internal:5432` if that engine/host exposes it to Podman; verify
 connectivity first. No PostgreSQL credentials are stored in this repository.
@@ -302,7 +302,7 @@ trading records or app schema.
 
 | Folder | Compose project | Container | Default host port |
 | --- | --- | --- | --- |
-| postgres-dockerCompose/ | stock_trading_market_db | market_db | 5432 |
+| postgres-dockerCompose/ | postgres | postgres | 5432 |
 | caddy-dockerCompose/ | stock_trading_caddy | schwab_oauth_tls | 8010 |
 
 From `podman/`, keep your existing `.env` and add the new PostgreSQL/Caddy
@@ -318,15 +318,30 @@ podman network exists stock_trading_dbnetwork || podman network create stock_tra
 
 ### PostgreSQL / TimescaleDB
 
+The project, service and container are named `postgres`, independently of the
+application's database name. One instance can host multiple application databases.
+The `market_db` network alias remains temporarily for old containerized clients;
+new containerized clients should use `postgres:5432`. Native app connections still
+use `127.0.0.1:5432`.
+
+If the earlier Podman `market_db` container is still running, stop it first
+(`podman stop market_db`) to release port 5432. The earlier
+`podman_market_db_data/` directory is not renamed or deleted automatically.
+`prepare-data-dirs.sh` creates the fresh `podman_postgres_data/` directory, consistent
+with starting fresh. If you need existing data instead, migrate it deliberately
+while the old server is stopped; never share data directories between live instances.
+The older app launcher still targets the legacy infrastructure files and service
+names; this change only updates the independent Podman Compose deployment.
+
 ```sh
-podman compose --env-file .env -p stock_trading_market_db -f postgres-dockerCompose/compose.yml up -d
-podman compose --env-file .env -p stock_trading_market_db -f postgres-dockerCompose/compose.yml ps
+podman compose --env-file .env -p postgres -f postgres-dockerCompose/compose.yml up -d
+podman compose --env-file .env -p postgres -f postgres-dockerCompose/compose.yml ps
 ```
 
 Connect the native app and DBeaver to `127.0.0.1:5432`, database `market_test`
 (the mac-local template) or your configured database name, user `admin` (or your
 configured value), with your new password. The Compose fallback without an
-explicit `POSTGRES_DB` remains `market_db`. The original
+explicit `POSTGRES_DB` is `postgres` (the standard maintenance database). The original
 PostgreSQL 16 / TimescaleDB 2.15.0 image is retained for compatibility. The VM
 selects its image architecture; if a pull fails for ARM64, inspect the image
 manifest before selecting another app-compatible tag. Default PostgreSQL memory
@@ -335,9 +350,14 @@ tuning is reduced for a 16 GB VM running observability alongside the database.
 Check the database and TimescaleDB extension:
 
 ```sh
-podman compose --env-file .env -p stock_trading_market_db -f postgres-dockerCompose/compose.yml exec market_db \
+podman compose --env-file .env -p postgres -f postgres-dockerCompose/compose.yml exec postgres \
   sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT version(); SELECT extname, extversion FROM pg_extension WHERE extname = '\''timescaledb'\'';"'
 ```
+
+Create additional databases in this same server using your SQL client (for example,
+`CREATE DATABASE other_app_db;`). Each application can use its own database and
+credentials. `POSTGRES_DB` is an initialization setting; changing it after first
+startup does not automatically create another database or rename an existing one.
 
 The application must initialize its schema and rebuild its market history and
 account setup on a fresh database. Do not resume trading until it is ready.
@@ -371,7 +391,7 @@ Stop each project independently using its compose file and project name:
 
 ```sh
 podman compose --env-file .env -p stock_trading_caddy -f caddy-dockerCompose/compose.yml down
-podman compose --env-file .env -p stock_trading_market_db -f postgres-dockerCompose/compose.yml down
+podman compose --env-file .env -p postgres -f postgres-dockerCompose/compose.yml down
 ```
 
 The database and TLS certificate files remain in their host-bound directories. The app launcher is not changed here.

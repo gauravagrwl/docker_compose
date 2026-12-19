@@ -9,7 +9,7 @@ case "$root" in
 esac
 
 for dir in \
-  podman_market_db_data podman_redis_runtime_data \
+  podman_postgres_data podman_redis_runtime_data \
   podman_caddy_data podman_caddy_config \
   podman_clickhouse_data podman_clickhouse_server_logs \
   podman_grafana_data podman_vector_data podman_vector_signoz_data \

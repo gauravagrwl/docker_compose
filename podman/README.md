@@ -306,9 +306,9 @@ trading records or app schema.
 | caddy-dockerCompose/ | stock_trading_caddy | schwab_oauth_tls | 8010 |
 
 From `podman/`, keep your existing `.env` and add the new PostgreSQL/Caddy
-settings from `.env.example`. At minimum, set `POSTGRES_PASSWORD` locally to
-match the native application's database configuration. The other new settings
-have defaults in the Compose files. Never commit credentials.
+settings from `.env.example`. Set `POSTGRES_PASSWORD` locally to match the native application's credentials,
+and set `POSTGRES_DB` to its configured `DB_NAME` (currently `market_test` in the
+mac-local profile). The other new settings have defaults in the Compose files. Never commit credentials.
 
 Create the shared network once (use your configured network name if different):
 
@@ -323,8 +323,10 @@ podman compose --env-file .env -p stock_trading_market_db -f postgres-dockerComp
 podman compose --env-file .env -p stock_trading_market_db -f postgres-dockerCompose/compose.yml ps
 ```
 
-Connect the native app and DBeaver to `127.0.0.1:5432`, database `market_db`,
-user `admin` (or your configured value), with your new password. The original
+Connect the native app and DBeaver to `127.0.0.1:5432`, database `market_test`
+(the mac-local template) or your configured database name, user `admin` (or your
+configured value), with your new password. The Compose fallback without an
+explicit `POSTGRES_DB` remains `market_db`. The original
 PostgreSQL 16 / TimescaleDB 2.15.0 image is retained for compatibility. The VM
 selects its image architecture; if a pull fails for ARM64, inspect the image
 manifest before selecting another app-compatible tag. Default PostgreSQL memory

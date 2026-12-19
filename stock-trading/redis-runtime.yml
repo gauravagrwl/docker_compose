@@ -1,0 +1,49 @@
+services:
+  redis_runtime:
+    image: ${REDIS_IMAGE:-docker.io/library/redis:8.10.0-alpine}
+    container_name: redis_runtime
+    restart: unless-stopped
+
+    labels:
+      dashboard.name: "Trading Runtime Redis"
+      dashboard.description: "Persistent trading runtime and market-data Redis"
+      dashboard.web_app: "false"
+
+    ports:
+      - "${REDIS_BIND_ADDRESS:-127.0.0.1}:${REDIS_RUNTIME_HOST_PORT:-6379}:6379"
+
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --appendfsync
+      - everysec
+      - --maxmemory-policy
+      - noeviction
+
+    volumes:
+      - redis_runtime_data:/data
+
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+    networks:
+      - dbnetwork
+
+volumes:
+  redis_runtime_data:
+    name: redis_runtime_data
+    driver: local
+    driver_opts:
+      type: none
+      o: bind
+      device: "${DOCKER_DATA_ROOT:?DOCKER_DATA_ROOT must be selected through a Docker profile}/redis_runtime_data"
+
+networks:
+  dbnetwork:
+    external: true
+    name: ${TRADING_NETWORK_NAME:-stock_trading_dbnetwork}

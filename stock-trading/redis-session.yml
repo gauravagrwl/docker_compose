@@ -1,0 +1,37 @@
+services:
+  redis_session:
+    image: ${REDIS_IMAGE:-docker.io/library/redis:8.10.0-alpine}
+    container_name: redis_session
+    restart: unless-stopped
+
+    labels:
+      dashboard.name: "Trading Session Redis"
+      dashboard.description: "Application sessions and Schwab OAuth token Redis"
+      dashboard.web_app: "false"
+
+    ports:
+      - "${REDIS_BIND_ADDRESS:-127.0.0.1}:${REDIS_SESSION_HOST_PORT:-6380}:6379"
+
+    command:
+      - redis-server
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+      - --maxmemory-policy
+      - volatile-ttl
+
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+    networks:
+      - dbnetwork
+
+networks:
+  dbnetwork:
+    external: true
+    name: ${TRADING_NETWORK_NAME:-stock_trading_dbnetwork}

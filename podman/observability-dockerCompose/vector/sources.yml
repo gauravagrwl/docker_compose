@@ -25,9 +25,9 @@ transforms:
     type: remap
     inputs: ["tag_*"]
     source: |
-      stream = .stream
+      stream = to_string(.stream) ?? ""
       application = to_string(.application) ?? "application"
-      source_kind = .log_source
+      source_kind = to_string(.log_source) ?? ""
       file = to_string(.file) ?? ""
       observed = .timestamp
       line = to_string(.message) ?? ""
@@ -35,24 +35,56 @@ transforms:
       if err == null && is_object(parsed) {
         . = merge(., object!(parsed))
       }
-      # Prefer the application's timestamp; numeric _timestamp is epoch microseconds.
-      ts = to_timestamp(.timestamp) ?? to_timestamp(observed) ?? now()
+
+      # Prefer the application's RFC3339 timestamp, then the source timestamp.
+      # Numeric _timestamp is epoch microseconds.
+      ts = parse_timestamp(.timestamp, format: "%+") ?? parse_timestamp(observed, format: "%+") ?? now()
       if is_integer(._timestamp) {
         ts = from_unix_timestamp!(._timestamp, unit: "microseconds")
       }
-      user_id = if exists(.user_id) && !is_null(.user_id) { to_int(.user_id) ?? null } else { null }
+
+      # Resolve fallback values before building the output event. VRL does not
+      # accept inline if expressions in function arguments.
+      level_value = .level
+      if is_null(level_value) {
+        level_value = .severity
+      }
+      logger_value = .logger
+      if is_null(logger_value) {
+        logger_value = .name
+      }
+      event_value = .event_type
+      if is_null(event_value) {
+        event_value = .event
+      }
+      message_value = .message
+      if is_null(message_value) {
+        message_value = line
+      }
+
+      level_text = upcase(to_string(level_value) ?? "")
+      logger_text = to_string(logger_value) ?? ""
+      event_text = to_string(event_value) ?? ""
+      message_text = to_string(message_value) ?? line
+      request_id = to_string(.request_id) ?? ""
+      trace_id = to_string(.trace_id) ?? ""
+      user_id = null
+      if exists(.user_id) && !is_null(.user_id) {
+        user_id = to_int(.user_id) ?? null
+      }
+
       . = {
         "timestamp": ts,
         "application": application,
         "stream": stream,
         "log_source": source_kind,
-        "level": upcase(to_string(if is_null(.level) { .severity } else { .level }) ?? ""),
-        "message": to_string(.message) ?? line,
-        "logger": to_string(if is_null(.logger) { .name } else { .logger }) ?? "",
-        "event_type": to_string(if is_null(.event_type) { .event } else { .event_type }) ?? "",
+        "level": level_text,
+        "message": message_text,
+        "logger": logger_text,
+        "event_type": event_text,
         "user_id": user_id,
-        "request_id": to_string(.request_id) ?? "",
-        "trace_id": to_string(.trace_id) ?? "",
+        "request_id": request_id,
+        "trace_id": trace_id,
         "file": file,
         "raw_json": line
       }

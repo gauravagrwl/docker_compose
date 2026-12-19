@@ -1,0 +1,81 @@
+services:
+  redis_runtime:
+    image: ${REDIS_IMAGE:-docker.io/library/redis:8.10.0-alpine}
+    container_name: redis_runtime
+    restart: unless-stopped
+
+    labels:
+      dashboard.name: "Trading Runtime Redis"
+      dashboard.description: "Persistent trading runtime and market-data Redis"
+      dashboard.web_app: "false"
+
+    ports:
+      - "${REDIS_BIND_ADDRESS:-127.0.0.1}:${REDIS_RUNTIME_HOST_PORT:-6379}:6379"
+
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --appendfsync
+      - everysec
+      - --maxmemory-policy
+      - noeviction
+
+    volumes:
+      - redis_runtime_data:/data
+
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+    networks:
+      - dbnetwork
+
+  redis_session:
+    image: ${REDIS_IMAGE:-docker.io/library/redis:8.10.0-alpine}
+    container_name: redis_session
+    restart: unless-stopped
+
+    labels:
+      dashboard.name: "Trading Session Redis"
+      dashboard.description: "Application sessions and Schwab OAuth token Redis"
+      dashboard.web_app: "false"
+
+    ports:
+      - "${REDIS_BIND_ADDRESS:-127.0.0.1}:${REDIS_SESSION_HOST_PORT:-6380}:6379"
+
+    command:
+      - redis-server
+      - --save
+      - ""
+      - --appendonly
+      - "no"
+      - --maxmemory-policy
+      - volatile-ttl
+
+    # Redis image declares /data; use ephemeral storage, not an anonymous disk volume.
+    tmpfs:
+      - /data
+
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+
+    networks:
+      - dbnetwork
+
+volumes:
+  redis_runtime_data:
+    # Fresh Podman-managed storage; no reuse of the Docker bind mount.
+    name: podman_redis_runtime_data
+
+networks:
+  dbnetwork:
+    external: true
+    name: ${TRADING_NETWORK_NAME:-stock_trading_dbnetwork}

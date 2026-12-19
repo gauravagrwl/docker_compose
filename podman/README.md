@@ -2,8 +2,9 @@
 
 This directory is independent of `openobserve/` and `stock-trading/`. Existing Docker
 Compose configurations and the native application remain unchanged.
-The `postgres-dockerCompose/` and `caddy-dockerCompose/` subfolders provide independent fresh Podman projects.
-Redis remains outside this setup for now. See section 7 for the service startup commands.
+The `postgres-dockerCompose/`, `caddy-dockerCompose/` and `redis-dockerCompose/`
+subfolders provide independent fresh Podman projects. Redis Runtime and Redis Session
+share one Compose project but are separate Redis instances. See sections 7 and 8.
 
 Choose either stack, or run both to compare results:
 
@@ -292,4 +293,60 @@ podman compose --env-file .env -p stock_trading_market_db -f postgres-dockerComp
 ```
 
 Do not add `-v` unless you intentionally want to remove the new database or TLS
-certificate volumes. Redis and the app launcher are not changed here.
+certificate volumes. The app launcher is not changed here.
+
+## 8. Redis Runtime + Redis Session
+
+Both Redis services are defined in `redis-dockerCompose/compose.yml` and run
+independently within the same Compose project. Their names, ports, Redis image,
+persistence policies and health checks match the existing split Docker setup.
+
+| Service | Native macOS endpoint | Persistence | Eviction policy |
+| --- | --- | --- | --- |
+| redis_runtime | 127.0.0.1:6379 | AOF, fsync every second; named volume | noeviction |
+| redis_session | 127.0.0.1:6380 | RDB and AOF disabled; ephemeral /data | volatile-ttl |
+
+The runtime volume is fresh, Podman-managed storage. There is no reuse of the
+old Docker data directory. Session data is intentionally non-persistent.
+The eviction policy is retained from the original setup; these Compose files
+do not set a Redis maxmemory limit. Monitor memory utilization and plan limits
+before running sustained high-volume workloads. The services bind to localhost
+by default; this local development configuration is not intended for public exposure.
+
+Stop the existing Docker Redis containers first to avoid host-port conflicts.
+From `podman/`, keep the existing `.env`. These services default to the
+existing names and ports; optionally add the Redis settings from `.env.example`
+if you need to override them.
+
+```sh
+podman network exists stock_trading_dbnetwork || podman network create stock_trading_dbnetwork
+podman compose --env-file .env -p stock_trading_redis -f redis-dockerCompose/compose.yml up -d
+podman compose --env-file .env -p stock_trading_redis -f redis-dockerCompose/compose.yml ps
+```
+
+Verify both services:
+
+```sh
+podman compose --env-file .env -p stock_trading_redis -f redis-dockerCompose/compose.yml exec redis_runtime redis-cli ping
+podman compose --env-file .env -p stock_trading_redis -f redis-dockerCompose/compose.yml exec redis_session redis-cli ping
+```
+
+Both should return `PONG`. Existing native application connections remain on
+ports 6379 and 6380. A containerized application attached to the shared
+network can use `redis_runtime:6379` and `redis_session:6379` (the two
+instances have different service names but the same internal Redis port).
+
+Restart runtime or session individually if necessary:
+
+```sh
+podman compose --env-file .env -p stock_trading_redis -f redis-dockerCompose/compose.yml restart redis_runtime
+podman compose --env-file .env -p stock_trading_redis -f redis-dockerCompose/compose.yml restart redis_session
+```
+
+Stop both while retaining the runtime volume:
+
+```sh
+podman compose --env-file .env -p stock_trading_redis -f redis-dockerCompose/compose.yml down
+```
+
+Do not use `down -v` unless the runtime volume should also be deleted.

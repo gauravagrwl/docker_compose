@@ -2,6 +2,8 @@
 services:
   vector:
     environment:
+      # Only used for the opt-in application stdout filter.
+      VECTOR_DANGEROUSLY_ALLOW_ENV_VAR_INTERPOLATION: "true"
       CONTAINER_LOG_INCLUDE_PREFIX: ${CONTAINER_LOG_INCLUDE_PREFIX:?Set a container name prefix in .env}
     security_opt:
       - label=disable

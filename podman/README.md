@@ -572,6 +572,28 @@ no longer needed. Re-run the directory helper before recreation.
 | No logs | Verify the shared log root and app subdirectory, file globs, Vector logs, ClickHouse counts and UI time range |
 | SigNoz failure | Check generated Compose, network, dependency health, resource usage and ports |
 
+### Vector authentication (HTTP 403)
+
+Vector 0.57 and later disable configuration environment-variable
+interpolation by default. The observability Compose service explicitly enables
+it for the local, controlled hex-only ClickHouse service password.
+Keep the Compose configuration and local environment under your control.
+The optional SigNoz application stdout override also enables interpolation
+for its application-name filter; infrastructure stdout collection remains
+disabled.
+
+If Vector reports HTTP 403 while direct ClickHouse login works, pull the
+latest configuration, recreate only Vector and check the new healthcheck:
+
+```sh
+podman compose --env-file .env -p observability -f observability-dockerCompose/compose.yml up -d --no-deps --force-recreate vector
+podman compose --env-file .env -p observability -f observability-dockerCompose/compose.yml logs --tail=50 vector
+```
+
+Generate a new application test log after correcting authentication.
+Previously rejected HTTP requests may have been dropped and will not be
+automatically replayed.
+
 ### Configuration validation
 
 ```sh

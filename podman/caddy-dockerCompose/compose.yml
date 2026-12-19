@@ -20,17 +20,11 @@ services:
 
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
-      - caddy_config:/config
+      - "${DOCKER_DATA_ROOT:-/Users/gauravagrwl/Documents/lab/docker_data}/podman_caddy_data:/data"
+      - "${DOCKER_DATA_ROOT:-/Users/gauravagrwl/Documents/lab/docker_data}/podman_caddy_config:/config"
 
     networks:
       - dbnetwork
-
-volumes:
-  caddy_data:
-    name: podman_stock_trading_caddy_data
-  caddy_config:
-    name: podman_stock_trading_caddy_config
 
 networks:
   dbnetwork:

@@ -22,7 +22,7 @@ services:
       - noeviction
 
     volumes:
-      - redis_runtime_data:/data
+      - "${DOCKER_DATA_ROOT:-/Users/gauravagrwl/Documents/lab/docker_data}/podman_redis_runtime_data:/data"
 
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
@@ -69,11 +69,6 @@ services:
 
     networks:
       - dbnetwork
-
-volumes:
-  redis_runtime_data:
-    # Fresh Podman-managed storage; no reuse of the Docker bind mount.
-    name: podman_redis_runtime_data
 
 networks:
   dbnetwork:

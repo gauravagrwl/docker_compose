@@ -57,7 +57,7 @@ services:
       - log_min_duration_statement=${POSTGRES_LOG_MIN_DURATION_STATEMENT:-2000}
 
     volumes:
-      - market_db_data:/var/lib/postgresql/data
+      - "${DOCKER_DATA_ROOT:-/Users/gauravagrwl/Documents/lab/docker_data}/podman_market_db_data:/var/lib/postgresql/data"
 
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
@@ -68,11 +68,6 @@ services:
 
     networks:
       - dbnetwork
-
-volumes:
-  market_db_data:
-    # Fresh Podman-managed storage, never the existing Docker bind mount.
-    name: podman_market_db_data
 
 networks:
   dbnetwork:

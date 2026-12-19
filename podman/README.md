@@ -14,10 +14,70 @@ Choose either stack, or run both to compare results:
 | SigNoz | http://localhost:8080 | SigNoz-managed ClickHouse + Keeper + PostgreSQL metadata | Vector → OTLP collector |
 
 Both collectors tail the same three log directories used by OpenObserve, read-only.
-Each has its own disk buffer/checkpoints. Initial startup reads historical files from
+Each has its own host-backed disk buffer/checkpoints. Initial startup reads historical files from
 the beginning; restarting a collector uses its persisted checkpoints. SigNoz applies
 its own retention policy; the custom ClickHouse table has a 30-day retention from ingest.
 Running both uses additional memory, disk and ingestion capacity.
+
+## Storage layout on macOS
+
+All explicit persistent Podman data is bind-mounted from the existing host root:
+
+```text
+/Users/gauravagrwl/Documents/lab/docker_data/
+├── podman_market_db_data/
+├── podman_redis_runtime_data/
+├── podman_caddy_data/
+├── podman_caddy_config/
+├── podman_clickhouse_data/
+├── podman_clickhouse_server_logs/
+├── podman_grafana_data/
+├── podman_vector_data/
+├── podman_vector_signoz_data/
+└── podman_signoz_data/      # one subdirectory per generated SigNoz volume
+```
+
+The `podman_` prefix intentionally keeps the previous Docker subdirectories
+untouched. Existing application log mounts are unchanged and read-only; Redis
+Session is intentionally ephemeral. Images and container engine metadata are
+still managed by Podman in its VM.
+
+From `podman/`, retain your current `.env` and add (or update) the root setting:
+
+```dotenv
+DOCKER_DATA_ROOT=/Users/gauravagrwl/Documents/lab/docker_data
+```
+
+Prepare the new directories before starting Compose:
+
+```sh
+sh prepare-data-dirs.sh
+```
+
+For a non-default root, pass the same absolute path in `.env` and to
+`sh prepare-data-dirs.sh /your/data/root`. If using SigNoz, pass the same root
+to `signoz/prepare.py --data-root /your/data/root` when rendering the deployment.
+
+Verify the root is visible **inside** the Podman machine (the default home
+directory mount normally makes it available). Database images can require
+ownership and filesystem semantics for their data directories; if you see a
+permission error on Apple Silicon, inspect only the specific Podman data
+directory and its container UID/mount permissions. Do not recursively
+change permissions on the shared `docker_data` root or old Docker files.
+
+### Existing Podman deployments
+
+A previously started stack used engine-managed named volumes. The new mounts
+start with fresh host directories. Recreate each affected project with the
+same project name and `up -d --force-recreate` after stopping its previous
+containers, using the commands below. Existing engine volumes are not
+automatically migrated or deleted; Grafana preferences, ClickHouse data and
+Vector checkpoints in those volumes are not carried forward. Vector will
+read log files from the start. Caddy generates a fresh CA.
+
+Host-bound data survives `down` (including `down -v`). To reset a host database
+intentionally, stop its project, verify the exact directory and explicitly
+remove only that service's files. Do not remove the root directory.
 
 ## 1. Prepare macOS / Podman
 
@@ -109,9 +169,9 @@ podman compose -p trading-observability -f compose.yml exec clickhouse \
   sh -c 'clickhouse-client --user "$CLICKHOUSE_USER" --password "$CLICKHOUSE_PASSWORD" --query "SELECT stream, count() FROM observability.trading_logs GROUP BY stream"'
 ```
 
-The ClickHouse bootstrap runs only for a fresh data volume. Changing passwords or
+The ClickHouse bootstrap runs only for a fresh data directory. Changing passwords or
 schema after first startup requires an explicit SQL migration/rotation; do not delete
-volumes to apply changes.
+data directories to apply changes.
 
 ## 3. Optional: existing PostgreSQL / TimescaleDB in Grafana
 
@@ -140,7 +200,7 @@ Compose-compatible deployment, not an officially supported SigNoz installation p
 
 Install `foundryctl` following the official link above. Install Python 3 and PyYAML
 in a virtual environment, then render the deployment. The helper binds every
-published port to localhost and joins the ingester to a dedicated Vector network.
+published port to localhost, joins the ingester to a dedicated Vector network and maps generated named data volumes into the host SigNoz directory.
 
 From `podman/`:
 
@@ -164,7 +224,7 @@ Visit http://localhost:8080, create your initial SigNoz account, then open Logs.
 Filter by the `stream`, `application`, `symbol` or `trading_signal_id` attributes.
 The default local OTLP ports are 4317 and 4318. Vector sends logs to the collector
 over the private `trading_signoz_ingest` Podman network using OTLP/HTTP.
-The SigNoz storage is not shared with the analytics ClickHouse container.
+The SigNoz storage is not shared with the analytics ClickHouse container. Its generated persistent volumes are mapped into the host `podman_signoz_data/` subdirectories.
 If Foundry changes the generated service layout or a Compose provider cannot honor
 its health checks or dependency conditions, inspect the generated config before
 starting again. Retain the generated lock/config locally for repeat deployments.
@@ -198,8 +258,7 @@ podman compose -p trading-signoz-logs -f compose.signoz-vector.yml down
 (cd signoz/pours/deployment && podman compose -p trading-signoz -f compose.local.yaml down)
 ```
 
-These commands keep named data volumes. Never add `-v` unless you intend to
-delete the collected data. For stacks started with overrides, use the same file list.
+These commands keep the host data directories. `down -v` does not delete bind-mounted host data; avoid volume-deletion flags unless you explicitly intend to remove engine volumes. For stacks started with overrides, use the same file list.
 
 ## Validation and troubleshooting
 
@@ -214,8 +273,8 @@ startup and log ingestion have not been tested on your Podman machine.
 
 ## 7. Independent PostgreSQL and Caddy projects
 
-These use fresh Podman named volumes, not the original Docker database or Caddy
-volumes. No migration or restore is performed. Stop the old Docker PostgreSQL
+These use fresh host-backed Podman directories, not the original Docker database or Caddy
+storage. No migration or restore is performed. Stop the old Docker PostgreSQL
 and Caddy (or adjust host ports) before starting either replacement. Stop the
 trading app before switching databases; the fresh database has no previous
 trading records or app schema.
@@ -273,7 +332,7 @@ The upstream for the native macOS app is `host.containers.internal:8002`
 mac-local profile). Set `OAUTH_UPSTREAM_ACTIVE=app:8000` only for a
 containerized application connected to the same network.
 
-Caddy creates a **new** local CA in its Podman volume. If your browser or
+Caddy creates a **new** local CA in its Podman data directory. If your browser or
 OAuth client does not trust the certificate, export the public root certificate
 from this container and deliberately trust it in macOS Keychain Access:
 
@@ -292,8 +351,7 @@ podman compose --env-file .env -p stock_trading_caddy -f caddy-dockerCompose/com
 podman compose --env-file .env -p stock_trading_market_db -f postgres-dockerCompose/compose.yml down
 ```
 
-Do not add `-v` unless you intentionally want to remove the new database or TLS
-certificate volumes. The app launcher is not changed here.
+The database and TLS certificate files remain in their host-bound directories. The app launcher is not changed here.
 
 ## 8. Redis Runtime + Redis Session
 
@@ -303,10 +361,10 @@ persistence policies and health checks match the existing split Docker setup.
 
 | Service | Native macOS endpoint | Persistence | Eviction policy |
 | --- | --- | --- | --- |
-| redis_runtime | 127.0.0.1:6379 | AOF, fsync every second; named volume | noeviction |
+| redis_runtime | 127.0.0.1:6379 | AOF, fsync every second; host directory | noeviction |
 | redis_session | 127.0.0.1:6380 | RDB and AOF disabled; ephemeral /data | volatile-ttl |
 
-The runtime volume is fresh, Podman-managed storage. There is no reuse of the
+The runtime directory is fresh, host-backed Podman storage. There is no reuse of the
 old Docker data directory. Session data is intentionally non-persistent.
 The eviction policy is retained from the original setup; these Compose files
 do not set a Redis maxmemory limit. Monitor memory utilization and plan limits
@@ -343,10 +401,10 @@ podman compose --env-file .env -p stock_trading_redis -f redis-dockerCompose/com
 podman compose --env-file .env -p stock_trading_redis -f redis-dockerCompose/compose.yml restart redis_session
 ```
 
-Stop both while retaining the runtime volume:
+Stop both while retaining the runtime data directory:
 
 ```sh
 podman compose --env-file .env -p stock_trading_redis -f redis-dockerCompose/compose.yml down
 ```
 
-Do not use `down -v` unless the runtime volume should also be deleted.
+Host-bound runtime data survives container deletion; deleting it requires explicitly removing the individual host directory.

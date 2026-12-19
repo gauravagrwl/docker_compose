@@ -18,7 +18,7 @@ transforms:
     source: |
       # Application identity comes from the first directory under the shared root.
       path, err = parse_regex(to_string(.file) ?? "", r'^/var/log/applications/(?P<app>[^/]+)_logs/')
-      .application = if err == null { to_string(path.app) ?? "application" } else { "application" }
+      .application = if err == null { to_string(path.app) } else { "application" }
       .stream = "file_logs"
       .log_source = "file"
   normalize:

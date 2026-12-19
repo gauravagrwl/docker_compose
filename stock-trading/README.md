@@ -54,5 +54,5 @@ For native macOS, configure Caddy upstream `host.containers.internal:8002`
 application, use `app:8000` on the shared network. Trust the Caddy CA in your
 browser if switching to a new certificate volume.
 
-The app launcher starts/checks infrastructure by independent Compose project
-and starts the app separately. No broker credentials live in this repository.
+In split mode, the app launcher starts/checks infrastructure by independent Compose project
+and starts the app separately using `docker-compose-app.yml`. The original `docker-compose.yml` in stock_trading is still available unchanged for legacy all-in-one Docker startup. No broker credentials live in this repository.

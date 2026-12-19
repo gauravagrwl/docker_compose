@@ -3,3 +3,6 @@ signoz/pours/
 signoz/casting.yaml.lock
 signoz/.venv/
 caddy-local-root.crt
+signoz-dockerCompose/pours/
+signoz-dockerCompose/casting.yaml.lock
+signoz-dockerCompose/.venv/

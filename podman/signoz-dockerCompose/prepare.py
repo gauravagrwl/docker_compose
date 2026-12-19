@@ -11,7 +11,7 @@ source = base / "compose.yaml"
 target = base / "compose.local.yaml"
 
 if not source.is_file():
-    sys.exit("Run foundryctl forge -f casting.yaml in signoz/ first.")
+    sys.exit("Run foundryctl forge -f casting.yaml in signoz-dockerCompose/ first.")
 
 compose = yaml.safe_load(source.read_text())
 services = compose["services"]

@@ -56,7 +56,7 @@ services:
       CLICKHOUSE_VECTOR_PASSWORD: ${CLICKHOUSE_VECTOR_PASSWORD:?Set CLICKHOUSE_VECTOR_PASSWORD in .env}
     volumes:
       - "${DOCKER_DATA_ROOT:-/Users/gauravagrwl/Documents/lab/docker_data}/podman_vector_data:/var/lib/vector"
-      - ./vector/sources.yml:/etc/vector/conf.d/sources.yml:ro
+      - ../shared/vector/sources.yml:/etc/vector/conf.d/sources.yml:ro
       - ./vector/clickhouse.yml:/etc/vector/conf.d/clickhouse.yml:ro
       - ${STOCK_TRADING_LOGS:?Set STOCK_TRADING_LOGS}:/var/log/stock_trading:ro
       - ${STOCK_TRADING_LOCAL_LOGS:?Set STOCK_TRADING_LOCAL_LOGS}:/var/log/stock_trading_local:ro

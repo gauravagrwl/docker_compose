@@ -6,6 +6,12 @@ The `postgres-dockerCompose/`, `caddy-dockerCompose/` and `redis-dockerCompose/`
 subfolders provide independent fresh Podman projects. Redis Runtime and Redis Session
 share one Compose project but are separate Redis instances. See sections 7 and 8.
 
+Each deployment has its own `*-dockerCompose/` folder. The observability stack
+(ClickHouse, Grafana and Vector) is in `observability-dockerCompose/`; the separate
+SigNoz deployment and its Vector collector are in `signoz-dockerCompose/`.
+The two log collectors reuse the common source configuration in `shared/vector/`.
+No Compose files are kept in the root of `podman/`.
+
 Choose either stack, or run both to compare results:
 
 | Stack | UI | Storage | Log collector |
@@ -56,7 +62,7 @@ sh prepare-data-dirs.sh
 
 For a non-default root, pass the same absolute path in `.env` and to
 `sh prepare-data-dirs.sh /your/data/root`. If using SigNoz, pass the same root
-to `signoz/prepare.py --data-root /your/data/root` when rendering the deployment.
+to `signoz-dockerCompose/prepare.py --data-root /your/data/root` when rendering the deployment.
 
 Verify the root is visible **inside** the Podman machine (the default home
 directory mount normally makes it available). Database images can require
@@ -112,11 +118,22 @@ but do not use this dev setup on a public server without additional hardening.
 
 ## 2. ClickHouse + Grafana + Vector
 
+Use these commands from the `podman/` directory. If you previously deployed
+using the Compose files directly in `podman/`, keep the same project name,
+and recreate the containers with the new file paths to refresh config binds:
+
 ```sh
-podman compose -p trading-observability -f compose.yml config --services
-podman compose -p trading-observability -f compose.yml up -d
-podman compose -p trading-observability -f compose.yml ps
-podman compose -p trading-observability -f compose.yml logs --tail=100 vector
+podman compose --env-file .env -p trading-observability -f observability-dockerCompose/compose.yml up -d --force-recreate
+```
+
+If you were using an optional override, pass its new file path too. This
+folder reorganization does not change the host data paths or container ports.
+
+```sh
+podman compose --env-file .env -p trading-observability -f observability-dockerCompose/compose.yml config --services
+podman compose --env-file .env -p trading-observability -f observability-dockerCompose/compose.yml up -d
+podman compose --env-file .env -p trading-observability -f observability-dockerCompose/compose.yml ps
+podman compose --env-file .env -p trading-observability -f observability-dockerCompose/compose.yml logs --tail=100 vector
 ```
 
 Open Grafana on http://localhost:3001 (user `admin`, password from `.env`).
@@ -165,7 +182,7 @@ the fallback. Numeric `_timestamp` is interpreted as Unix microseconds.
 Check log rows:
 
 ```sh
-podman compose -p trading-observability -f compose.yml exec clickhouse \
+podman compose --env-file .env -p trading-observability -f observability-dockerCompose/compose.yml exec clickhouse \
   sh -c 'clickhouse-client --user "$CLICKHOUSE_USER" --password "$CLICKHOUSE_PASSWORD" --query "SELECT stream, count() FROM observability.trading_logs GROUP BY stream"'
 ```
 
@@ -180,7 +197,7 @@ without copying any data. Confirm the existing network (default
 `stock_trading_dbnetwork`) exists, then add the override:
 
 ```sh
-podman compose -p trading-observability -f compose.yml -f compose.postgres.yml up -d
+podman compose --env-file .env -p trading-observability -f observability-dockerCompose/compose.yml -f observability-dockerCompose/compose.grafana-postgres.yml up -d
 ```
 
 In Grafana add a PostgreSQL data source: host `market_db:5432`, database
@@ -198,7 +215,10 @@ the casting file instead of copying an outdated upstream Compose file; Foundry
 renders the current version's actual Compose locally. Podman is a best-effort
 Compose-compatible deployment, not an officially supported SigNoz installation path.
 
-Install `foundryctl` following the official link above. Install Python 3 and PyYAML
+Install `foundryctl` following the official link above. From the new
+`signoz-dockerCompose/` folder, generate the deployment; if you previously ran
+Foundry in the old `signoz/` directory, stop that deployment before starting
+this one and retain its generated files and lock until the new layout is verified. Install Python 3 and PyYAML
 in a virtual environment, then render the deployment. The helper binds every
 published port to localhost, joins the ingester to a dedicated Vector network and maps generated named data volumes into the host SigNoz directory.
 
@@ -206,7 +226,7 @@ From `podman/`:
 
 ```sh
 podman network exists trading_signoz_ingest || podman network create trading_signoz_ingest
-cd signoz
+cd signoz-dockerCompose
 foundryctl forge -f casting.yaml
 python3 -m venv .venv
 .venv/bin/pip install PyYAML
@@ -216,8 +236,8 @@ podman compose -p trading-signoz -f compose.local.yaml config --services
 podman compose -p trading-signoz -f compose.local.yaml up -d
 podman compose -p trading-signoz -f compose.local.yaml ps
 cd ../../..
-podman compose -p trading-signoz-logs -f compose.signoz-vector.yml up -d
-podman compose -p trading-signoz-logs -f compose.signoz-vector.yml logs --tail=100 vector
+podman compose --env-file .env -p trading-signoz-logs -f signoz-dockerCompose/compose.vector.yml up -d
+podman compose --env-file .env -p trading-signoz-logs -f signoz-dockerCompose/compose.vector.yml logs --tail=100 vector
 ```
 
 Visit http://localhost:8080, create your initial SigNoz account, then open Logs.
@@ -240,12 +260,13 @@ Find the socket **inside the machine** with `podman machine ssh` (rootless usual
 `/run/user/<uid>/podman/podman.sock`; rootful usually `/run/podman/podman.sock`).
 Confirm the engine socket is enabled and matches the active Podman connection.
 Set `PODMAN_SOCKET` in `.env`. Update the include prefixes in
-`vector/container-logs.yml` to match your actual app container names; monitoring
+`shared/vector/container-logs.yml` to match your actual app container names; monitoring
 containers are intentionally excluded to avoid ingesting their own logs.
 
 ```sh
-podman compose -p trading-observability -f compose.yml -f compose.container-logs.yml up -d
-# Or use the same override with compose.signoz-vector.yml and project trading-signoz-logs.
+podman compose --env-file .env -p trading-observability -f observability-dockerCompose/compose.yml -f observability-dockerCompose/compose.container-logs.yml up -d
+# Alternatively, for the separate SigNoz log collector:
+podman compose --env-file .env -p trading-signoz-logs -f signoz-dockerCompose/compose.vector.yml -f signoz-dockerCompose/compose.container-logs.yml up -d
 ```
 
 Avoid collecting the same events from stdout and files if the application writes both.
@@ -253,9 +274,9 @@ Avoid collecting the same events from stdout and files if the application writes
 ## 6. Stop/restart independently
 
 ```sh
-podman compose -p trading-observability -f compose.yml down
-podman compose -p trading-signoz-logs -f compose.signoz-vector.yml down
-(cd signoz/pours/deployment && podman compose -p trading-signoz -f compose.local.yaml down)
+podman compose --env-file .env -p trading-observability -f observability-dockerCompose/compose.yml down
+podman compose --env-file .env -p trading-signoz-logs -f signoz-dockerCompose/compose.vector.yml down
+(cd signoz-dockerCompose/pours/deployment && podman compose -p trading-signoz -f compose.local.yaml down)
 ```
 
 These commands keep the host data directories. `down -v` does not delete bind-mounted host data; avoid volume-deletion flags unless you explicitly intend to remove engine volumes. For stacks started with overrides, use the same file list.
@@ -263,8 +284,8 @@ These commands keep the host data directories. `down -v` does not delete bind-mo
 ## Validation and troubleshooting
 
 ```sh
-podman compose -p trading-observability -f compose.yml run --rm --no-deps vector validate --skip-healthchecks --config-dir /etc/vector/conf.d
-podman compose -p trading-signoz-logs -f compose.signoz-vector.yml run --rm vector validate --skip-healthchecks --config-dir /etc/vector/conf.d
+podman compose --env-file .env -p trading-observability -f observability-dockerCompose/compose.yml run --rm --no-deps vector validate --skip-healthchecks --config-dir /etc/vector/conf.d
+podman compose --env-file .env -p trading-signoz-logs -f signoz-dockerCompose/compose.vector.yml run --rm vector validate --skip-healthchecks --config-dir /etc/vector/conf.d
 ```
 
 These commands validate the exact Vector version and config on your machine.

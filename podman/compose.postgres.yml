@@ -1,0 +1,11 @@
+# Optional: use only when the market database is running on the same Podman engine.
+services:
+  grafana:
+    networks:
+      - default
+      - trading_db
+networks:
+  default: {}
+  trading_db:
+    external: true
+    name: ${TRADING_NETWORK_NAME:-stock_trading_dbnetwork}

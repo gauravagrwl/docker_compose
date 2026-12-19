@@ -1,0 +1,25 @@
+apiVersion: 1
+datasources:
+  - name: Trading Logs (ClickHouse)
+    uid: trading-clickhouse
+    type: grafana-clickhouse-datasource
+    access: proxy
+    isDefault: true
+    editable: true
+    jsonData:
+      host: clickhouse
+      port: 9000
+      protocol: native
+      secure: false
+      username: grafana_reader
+      defaultDatabase: observability
+      defaultTable: trading_logs
+      logs:
+        defaultDatabase: observability
+        defaultTable: trading_logs
+        otelEnabled: false
+        timeColumn: event_time
+        levelColumn: level
+        messageColumn: message
+    secureJsonData:
+      password: $CLICKHOUSE_GRAFANA_PASSWORD

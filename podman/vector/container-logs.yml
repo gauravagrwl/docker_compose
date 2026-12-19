@@ -1,0 +1,14 @@
+# Optional: Podman exposes a Docker-compatible API socket.
+sources:
+  podman_logs:
+    type: docker_logs
+    docker_host: unix:///var/run/docker.sock
+    include_containers: ["stock_trading", "percent_app"]
+transforms:
+  tag_container:
+    type: remap
+    inputs: [podman_logs]
+    source: |
+      .stream = "docker_logs"
+      .application = to_string(.container_name) ?? "container"
+      .log_source = "docker"

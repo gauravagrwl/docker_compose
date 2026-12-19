@@ -1,0 +1,21 @@
+# Run only after SigNoz is up and attached to the external ingestion network.
+services:
+  vector:
+    image: ${VECTOR_IMAGE:-docker.io/timberio/vector:0.64.0-debian}
+    restart: unless-stopped
+    command: ["--config-dir", "/etc/vector/conf.d"]
+    volumes:
+      - vector_signoz_data:/var/lib/vector
+      - ./vector/sources.yml:/etc/vector/conf.d/sources.yml:ro
+      - ./vector/signoz.yml:/etc/vector/conf.d/signoz.yml:ro
+      - ${STOCK_TRADING_LOGS:?Set STOCK_TRADING_LOGS}:/var/log/stock_trading:ro
+      - ${STOCK_TRADING_LOCAL_LOGS:?Set STOCK_TRADING_LOCAL_LOGS}:/var/log/stock_trading_local:ro
+      - ${PERCENT_APP_LOGS:?Set PERCENT_APP_LOGS}:/var/log/percent_local_files:ro
+    networks:
+      - signoz_ingest
+volumes:
+  vector_signoz_data:
+networks:
+  signoz_ingest:
+    external: true
+    name: trading_signoz_ingest

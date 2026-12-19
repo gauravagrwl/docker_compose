@@ -1,0 +1,78 @@
+data_dir: /var/lib/vector
+
+sources:
+  stock_trading:
+    type: file
+    include: ["/var/log/stock_trading/*.log", "/var/log/stock_trading/*.log.*", "/var/log/stock_trading/**/*.log", "/var/log/stock_trading/**/*.log.*"]
+    read_from: beginning
+  stock_trading_local:
+    type: file
+    include: ["/var/log/stock_trading_local/*.log", "/var/log/stock_trading_local/*.log.*", "/var/log/stock_trading_local/**/*.log", "/var/log/stock_trading_local/**/*.log.*"]
+    read_from: beginning
+  percent_local:
+    type: file
+    include: ["/var/log/percent_local_files/*.log", "/var/log/percent_local_files/*.log.*", "/var/log/percent_local_files/**/*.log", "/var/log/percent_local_files/**/*.log.*"]
+    read_from: beginning
+
+transforms:
+  tag_stock_trading:
+    type: remap
+    inputs: [stock_trading]
+    source: |
+      .stream = "stock_trading"
+      .application = "stock_trading"
+      .log_source = "file"
+  tag_stock_trading_local:
+    type: remap
+    inputs: [stock_trading_local]
+    source: |
+      .stream = "stock_trading_local"
+      .application = "stock_trading"
+      .log_source = "file"
+  tag_percent:
+    type: remap
+    inputs: [percent_local]
+    source: |
+      .stream = "percent_local"
+      .application = "percent_app"
+      .log_source = "file"
+  normalize:
+    type: remap
+    inputs: ["tag_*"]
+    source: |
+      stream = .stream
+      application = .application
+      source_kind = .log_source
+      file = to_string(.file) ?? ""
+      observed = .timestamp
+      line = to_string(.message) ?? ""
+      parsed, err = parse_json(line)
+      if err == null && is_object(parsed) {
+        . = merge(., object!(parsed))
+      }
+      # Prefer the application's timestamp; numeric _timestamp is epoch microseconds.
+      ts = to_timestamp(.timestamp) ?? to_timestamp(observed) ?? now()
+      if is_integer(._timestamp) {
+        ts = from_unix_timestamp!(._timestamp, unit: "microseconds")
+      }
+      signal_id = if exists(.trading_signal_id) && !is_null(.trading_signal_id) { to_int(.trading_signal_id) ?? null } else { null }
+      user_id = if exists(.user_id) && !is_null(.user_id) { to_int(.user_id) ?? null } else { null }
+      account_id = if exists(.provider_account_id) && !is_null(.provider_account_id) { to_int(.provider_account_id) ?? null } else { null }
+      . = {
+        "timestamp": ts,
+        "application": application,
+        "stream": stream,
+        "log_source": source_kind,
+        "level": upcase(to_string(if is_null(.level) { .severity } else { .level }) ?? ""),
+        "message": to_string(.message) ?? line,
+        "logger": to_string(if is_null(.logger) { .name } else { .logger }) ?? "",
+        "event_type": to_string(if is_null(.event_type) { .event } else { .event_type }) ?? "",
+        "trading_signal_id": signal_id,
+        "user_id": user_id,
+        "provider_account_id": account_id,
+        "provider": to_string(.provider) ?? "",
+        "strategy_name": to_string(.strategy_name) ?? "",
+        "symbol": to_string(.symbol) ?? "",
+        "file": file,
+        "raw_json": line
+      }

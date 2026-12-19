@@ -1,0 +1,27 @@
+transforms:
+  clickhouse_row:
+    type: remap
+    inputs: [normalize]
+    source: |
+      .event_time = del(.timestamp)
+sinks:
+  clickhouse:
+    type: clickhouse
+    inputs: [clickhouse_row]
+    endpoint: http://clickhouse:8123
+    database: observability
+    table: trading_logs
+    auth:
+      strategy: basic
+      user: vector_writer
+      password: "${CLICKHOUSE_VECTOR_PASSWORD}"
+    date_time_best_effort: true
+    skip_unknown_fields: false
+    compression: gzip
+    batch:
+      timeout_secs: 1
+      max_events: 5000
+    buffer:
+      type: disk
+      max_size: 268435488
+      when_full: block

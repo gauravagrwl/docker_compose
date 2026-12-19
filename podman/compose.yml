@@ -1,0 +1,67 @@
+services:
+  clickhouse:
+    image: ${CLICKHOUSE_IMAGE:-docker.io/clickhouse/clickhouse-server:25.8}
+    restart: unless-stopped
+    environment:
+      CLICKHOUSE_DB: observability
+      CLICKHOUSE_USER: observability_admin
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_ADMIN_PASSWORD:?Set CLICKHOUSE_ADMIN_PASSWORD in .env}
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: "1"
+      CLICKHOUSE_VECTOR_PASSWORD: ${CLICKHOUSE_VECTOR_PASSWORD:?Set CLICKHOUSE_VECTOR_PASSWORD in .env}
+      CLICKHOUSE_GRAFANA_PASSWORD: ${CLICKHOUSE_GRAFANA_PASSWORD:?Set CLICKHOUSE_GRAFANA_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:${CLICKHOUSE_HTTP_PORT:-8123}:8123"
+      - "127.0.0.1:${CLICKHOUSE_NATIVE_PORT:-9000}:9000"
+    volumes:
+      - clickhouse_data:/var/lib/clickhouse
+      - ./clickhouse/init.sh:/docker-entrypoint-initdb.d/01-observability.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "clickhouse-client --user observability_admin --password \"$$CLICKHOUSE_PASSWORD\" --query 'SELECT 1 FROM observability.trading_logs LIMIT 0'"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 30s
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+
+  grafana:
+    image: ${GRAFANA_IMAGE:-docker.io/grafana/grafana:12.3.0}
+    restart: unless-stopped
+    depends_on:
+      clickhouse:
+        condition: service_healthy
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD in .env}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_PLUGINS_PREINSTALL_SYNC: grafana-clickhouse-datasource@4.15.0
+      CLICKHOUSE_GRAFANA_PASSWORD: ${CLICKHOUSE_GRAFANA_PASSWORD:?Set CLICKHOUSE_GRAFANA_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3001}:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./grafana/datasources.yml:/etc/grafana/provisioning/datasources/clickhouse.yml:ro
+
+  vector:
+    image: ${VECTOR_IMAGE:-docker.io/timberio/vector:0.64.0-debian}
+    restart: unless-stopped
+    depends_on:
+      clickhouse:
+        condition: service_healthy
+    command: ["--config-dir", "/etc/vector/conf.d"]
+    environment:
+      CLICKHOUSE_VECTOR_PASSWORD: ${CLICKHOUSE_VECTOR_PASSWORD:?Set CLICKHOUSE_VECTOR_PASSWORD in .env}
+    volumes:
+      - vector_data:/var/lib/vector
+      - ./vector/sources.yml:/etc/vector/conf.d/sources.yml:ro
+      - ./vector/clickhouse.yml:/etc/vector/conf.d/clickhouse.yml:ro
+      - ${STOCK_TRADING_LOGS:?Set STOCK_TRADING_LOGS}:/var/log/stock_trading:ro
+      - ${STOCK_TRADING_LOCAL_LOGS:?Set STOCK_TRADING_LOCAL_LOGS}:/var/log/stock_trading_local:ro
+      - ${PERCENT_APP_LOGS:?Set PERCENT_APP_LOGS}:/var/log/percent_local_files:ro
+
+volumes:
+  clickhouse_data:
+  grafana_data:
+  vector_data:

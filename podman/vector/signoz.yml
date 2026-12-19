@@ -1,0 +1,17 @@
+sinks:
+  signoz:
+    type: opentelemetry
+    inputs: [normalize]
+    protocol: http
+    uri: http://signoz-ingester:4318/v1/logs
+    encoding:
+      codec: otlp
+    healthcheck:
+      enabled: false
+    batch:
+      timeout_secs: 1
+      max_events: 500
+    buffer:
+      type: disk
+      max_size: 268435488
+      when_full: block

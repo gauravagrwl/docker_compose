@@ -2,7 +2,7 @@
 
 This directory is independent of `openobserve/` and `stock-trading/`. Existing Docker
 Compose configurations and the native application remain unchanged.
-The `postgres/` and `caddy/` subfolders provide independent fresh Podman projects.
+The `postgres-dockerCompose/` and `caddy-dockerCompose/` subfolders provide independent fresh Podman projects.
 Redis remains outside this setup for now. See section 7 for the service startup commands.
 
 Choose either stack, or run both to compare results:
@@ -221,8 +221,8 @@ trading records or app schema.
 
 | Folder | Compose project | Container | Default host port |
 | --- | --- | --- | --- |
-| postgres/ | stock_trading_market_db | market_db | 5432 |
-| caddy/ | stock_trading_caddy | schwab_oauth_tls | 8010 |
+| postgres-dockerCompose/ | stock_trading_market_db | market_db | 5432 |
+| caddy-dockerCompose/ | stock_trading_caddy | schwab_oauth_tls | 8010 |
 
 From `podman/`, keep your existing `.env` and add the new PostgreSQL/Caddy
 settings from `.env.example`. At minimum, set `POSTGRES_PASSWORD` locally to
@@ -238,8 +238,8 @@ podman network exists stock_trading_dbnetwork || podman network create stock_tra
 ### PostgreSQL / TimescaleDB
 
 ```sh
-podman compose --env-file .env -p stock_trading_market_db -f postgres/compose.yml up -d
-podman compose --env-file .env -p stock_trading_market_db -f postgres/compose.yml ps
+podman compose --env-file .env -p stock_trading_market_db -f postgres-dockerCompose/compose.yml up -d
+podman compose --env-file .env -p stock_trading_market_db -f postgres-dockerCompose/compose.yml ps
 ```
 
 Connect the native app and DBeaver to `127.0.0.1:5432`, database `market_db`,
@@ -252,7 +252,7 @@ tuning is reduced for a 16 GB VM running observability alongside the database.
 Check the database and TimescaleDB extension:
 
 ```sh
-podman compose --env-file .env -p stock_trading_market_db -f postgres/compose.yml exec market_db \
+podman compose --env-file .env -p stock_trading_market_db -f postgres-dockerCompose/compose.yml exec market_db \
   sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT version(); SELECT extname, extversion FROM pg_extension WHERE extname = '\''timescaledb'\'';"'
 ```
 
@@ -262,8 +262,8 @@ account setup on a fresh database. Do not resume trading until it is ready.
 ### Caddy / Schwab OAuth callback
 
 ```sh
-podman compose --env-file .env -p stock_trading_caddy -f caddy/compose.yml up -d
-podman compose --env-file .env -p stock_trading_caddy -f caddy/compose.yml logs --tail=50
+podman compose --env-file .env -p stock_trading_caddy -f caddy-dockerCompose/compose.yml up -d
+podman compose --env-file .env -p stock_trading_caddy -f caddy-dockerCompose/compose.yml logs --tail=50
 ```
 
 The default callback remains `https://127.0.0.1:8010/schwab/callback`.
@@ -287,8 +287,8 @@ The callback endpoint must continue to match the registered Schwab redirect URI.
 Stop each project independently using its compose file and project name:
 
 ```sh
-podman compose --env-file .env -p stock_trading_caddy -f caddy/compose.yml down
-podman compose --env-file .env -p stock_trading_market_db -f postgres/compose.yml down
+podman compose --env-file .env -p stock_trading_caddy -f caddy-dockerCompose/compose.yml down
+podman compose --env-file .env -p stock_trading_market_db -f postgres-dockerCompose/compose.yml down
 ```
 
 Do not add `-v` unless you intentionally want to remove the new database or TLS

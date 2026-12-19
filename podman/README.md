@@ -74,17 +74,48 @@ unless deliberately resetting them. All Compose commands use the one shared
 | CADDY_BIND_ADDRESS, CADDY_TLS_HOST, CADDY_HOST_PORT | HTTPS listener, host/IP and port |
 | CADDY_ROUTE_PATH | /* by default; use a narrower path when desired |
 | CADDY_UPSTREAM | host.containers.internal:8002 by default; set your application's upstream |
-| CONTAINER_LOG_INCLUDE_PREFIX | Optional container name prefix when collecting stdout |
+| CONTAINER_LOG_INCLUDE_PREFIX | Optional application container name prefix for stdout collection; never include infrastructure |
 
-Generate separate service passwords locally:
+### Generate service passwords
+
+Generate a single password locally:
 
 ```sh
 openssl rand -hex 24
 ```
 
-Keep passwords in your untracked local `.env`. The service accounts for Vector
-and Grafana authenticate automatically. Do not expose databases, unauthenticated
-Redis, or the engine API to untrusted networks.
+Generate separate, labeled passwords for all services in one command:
+
+```sh
+for key in POSTGRES_PASSWORD CLICKHOUSE_ADMIN_PASSWORD CLICKHOUSE_VECTOR_PASSWORD CLICKHOUSE_GRAFANA_PASSWORD GRAFANA_ADMIN_PASSWORD; do
+  printf '%s=%s\n' "$key" "$(openssl rand -hex 24)"
+done
+```
+
+Each command generates 24 random bytes represented by 48 hexadecimal
+characters. Copy the values into their corresponding existing entries in
+`.env`; do not append duplicate keys. Fill empty values on fresh installations.
+For existing deployments, preserve passwords and follow the password rotation
+section below if a change is required.
+
+| Password | Used by |
+| --- | --- |
+| POSTGRES_PASSWORD | PostgreSQL administrator and configured database clients |
+| CLICKHOUSE_ADMIN_PASSWORD | ClickHouse administrator |
+| CLICKHOUSE_VECTOR_PASSWORD | Vector log ingestion account (used automatically) |
+| CLICKHOUSE_GRAFANA_PASSWORD | Grafana read-only ClickHouse account (used automatically) |
+| GRAFANA_ADMIN_PASSWORD | Grafana UI login, username admin |
+
+Keep passwords in your untracked local `.env` or a password manager; you do
+not need to memorize them. Do not commit or share generated passwords.
+
+```sh
+chmod 600 .env
+```
+
+SigNoz has its own initial account setup. Redis currently has no
+application-level password. Do not expose databases, unauthenticated Redis,
+or the engine API to untrusted networks.
 
 ### Data root
 
@@ -119,7 +150,7 @@ does not source `.env`. The network command must use the configured network name
 
 ### Standard application log directory
 
-Every deployed application must write its application logs under:
+Applications that write log files use the following shared directory:
 
 ```text
 /Users/gauravagrwl/Documents/lab/docker_data/container_logs/<app_name>_logs/
@@ -157,6 +188,26 @@ application folder. Container stdout alone is not an application file log;
 configure the application to write files, or use the optional stdout
 collection below. Use distinct folder names, suitable write permissions and
 log rotation. Observers never need write access to the shared root.
+
+### Infrastructure logging policy
+
+The shared `container_logs/` directory is for application logs only. Do not
+create log folders or configure automatic ingestion for PostgreSQL, Redis Runtime,
+Redis Session, Caddy, ClickHouse, Grafana, Vector, SigNoz or other supporting
+infrastructure services. Those services retain their existing logging behavior
+and storage locations. Inspect their console logs on demand with Podman:
+
+```sh
+podman logs --tail=100 postgres
+podman logs --tail=100 redis_runtime
+podman logs --tail=100 redis_session
+podman logs --tail=100 caddy
+podman compose --env-file .env -p observability -f observability-dockerCompose/compose.yml logs --tail=100 clickhouse grafana vector
+```
+
+ClickHouse's own server logs remain in `podman_clickhouse_server_logs/`. The
+application observability database is not used to ingest infrastructure logs.
+This also avoids collecting Vector's own output or creating feedback loops.
 
 Check host mount visibility if using the default machine:
 
@@ -410,14 +461,23 @@ Open http://localhost:8080, create the first account and inspect Logs. The
 Vector sender uses OTLP/HTTP on the private ingestion network. Set the log
 retention in the SigNoz deployment separately from ClickHouse.
 
-### Optional container stdout logs
+### Optional application container stdout logs
 
-File inputs do not require access to the engine socket. Only enable this
-override when needed: even a read-only mount gives Vector access to the
-Docker-compatible Podman API. Set `PODMAN_SOCKET` to the socket path inside
-the Podman VM and `CONTAINER_LOG_INCLUDE_PREFIX` to an actual container-name
-prefix. Use a specific prefix so observability services themselves are not
-collected unintentionally. For warnings or duplicates, inspect the filter.
+Applications that log only to stdout/stderr can be monitored without writing
+files. This override remains disabled by default and is for application
+containers only. Do not enable it for infrastructure containers.
+
+File inputs do not require access to the engine socket. Only enable the
+override when needed for an application: even a read-only mount gives Vector
+access to the Docker-compatible Podman API. Set `PODMAN_SOCKET` to the socket
+path inside the Podman VM and `CONTAINER_LOG_INCLUDE_PREFIX` to a specific
+application container-name prefix. Never use a wildcard or broad prefix that
+includes infrastructure or the observers themselves. If an application writes
+the same log messages to stdout and files, use one collection method to avoid
+duplicates.
+
+The following commands are optional, for application stdout collection only.
+Do not run them as part of the default setup:
 
 ```sh
 podman compose --env-file .env -p observability -f observability-dockerCompose/compose.yml -f observability-dockerCompose/compose.container-logs.yml up -d

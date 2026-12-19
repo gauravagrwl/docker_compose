@@ -1,0 +1,38 @@
+services:
+  schwab_oauth_tls:
+    image: ${CADDY_IMAGE:-docker.io/library/caddy:2-alpine}
+    container_name: schwab_oauth_tls
+    restart: unless-stopped
+
+    labels:
+      dashboard.name: "Schwab OAuth TLS"
+      dashboard.description: "HTTPS callback gateway for the active trading runtime"
+      dashboard.web_app: "false"
+
+    ports:
+      - "${SCHWAB_CALLBACK_BIND_ADDRESS:-127.0.0.1}:${SCHWAB_CALLBACK_HOST_PORT:-8010}:${SCHWAB_CALLBACK_HOST_PORT:-8010}"
+
+    environment:
+      SCHWAB_CALLBACK_TLS_HOST: ${SCHWAB_CALLBACK_TLS_HOST:-127.0.0.1}
+      SCHWAB_CALLBACK_HOST_PORT: ${SCHWAB_CALLBACK_HOST_PORT:-8010}
+      SCHWAB_CALLBACK_PATH: ${SCHWAB_CALLBACK_PATH:-/schwab/callback}
+      OAUTH_UPSTREAM_ACTIVE: ${OAUTH_UPSTREAM_ACTIVE:-host.containers.internal:8002}
+
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+    networks:
+      - dbnetwork
+
+volumes:
+  caddy_data:
+    name: podman_stock_trading_caddy_data
+  caddy_config:
+    name: podman_stock_trading_caddy_config
+
+networks:
+  dbnetwork:
+    external: true
+    name: ${TRADING_NETWORK_NAME:-stock_trading_dbnetwork}

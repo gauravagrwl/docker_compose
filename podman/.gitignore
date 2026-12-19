@@ -2,3 +2,4 @@
 signoz/pours/
 signoz/casting.yaml.lock
 signoz/.venv/
+caddy-local-root.crt

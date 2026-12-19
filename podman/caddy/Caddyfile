@@ -1,0 +1,14 @@
+{
+    default_sni {$SCHWAB_CALLBACK_TLS_HOST}
+    skip_install_trust
+}
+
+https://{$SCHWAB_CALLBACK_TLS_HOST}:{$SCHWAB_CALLBACK_HOST_PORT} {
+    tls internal
+
+    # Exactly one trading runtime may own the application at a time. The
+    # Compose launcher resolves OAUTH_UPSTREAM_ACTIVE from the selected Stock Trading runtime profile,
+    # so the callback gateway does not need to route by OAuth state.
+    @schwab_callback path {$SCHWAB_CALLBACK_PATH}
+    reverse_proxy @schwab_callback {$OAUTH_UPSTREAM_ACTIVE}
+}

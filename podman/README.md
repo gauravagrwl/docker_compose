@@ -1,7 +1,9 @@
-# Podman observability for Stock Trading
+# Podman services for Stock Trading
 
 This directory is independent of `openobserve/` and `stock-trading/`. Existing Docker
-Compose deployments, logs, PostgreSQL, Redis and the native application are unchanged.
+Compose configurations and the native application remain unchanged.
+The `postgres/` and `caddy/` subfolders provide independent fresh Podman projects.
+Redis remains outside this setup for now. See section 7 for the service startup commands.
 
 Choose either stack, or run both to compare results:
 
@@ -208,3 +210,86 @@ podman compose -p trading-signoz-logs -f compose.signoz-vector.yml run --rm vect
 These commands validate the exact Vector version and config on your machine.
 The committed YAML and bootstrap/helper scripts were statically checked; live
 startup and log ingestion have not been tested on your Podman machine.
+
+## 7. Independent PostgreSQL and Caddy projects
+
+These use fresh Podman named volumes, not the original Docker database or Caddy
+volumes. No migration or restore is performed. Stop the old Docker PostgreSQL
+and Caddy (or adjust host ports) before starting either replacement. Stop the
+trading app before switching databases; the fresh database has no previous
+trading records or app schema.
+
+| Folder | Compose project | Container | Default host port |
+| --- | --- | --- | --- |
+| postgres/ | stock_trading_market_db | market_db | 5432 |
+| caddy/ | stock_trading_caddy | schwab_oauth_tls | 8010 |
+
+From `podman/`, keep your existing `.env` and add the new PostgreSQL/Caddy
+settings from `.env.example`. At minimum, set `POSTGRES_PASSWORD` locally to
+match the native application's database configuration. The other new settings
+have defaults in the Compose files. Never commit credentials.
+
+Create the shared network once (use your configured network name if different):
+
+```sh
+podman network exists stock_trading_dbnetwork || podman network create stock_trading_dbnetwork
+```
+
+### PostgreSQL / TimescaleDB
+
+```sh
+podman compose --env-file .env -p stock_trading_market_db -f postgres/compose.yml up -d
+podman compose --env-file .env -p stock_trading_market_db -f postgres/compose.yml ps
+```
+
+Connect the native app and DBeaver to `127.0.0.1:5432`, database `market_db`,
+user `admin` (or your configured value), with your new password. The original
+PostgreSQL 16 / TimescaleDB 2.15.0 image is retained for compatibility. The VM
+selects its image architecture; if a pull fails for ARM64, inspect the image
+manifest before selecting another app-compatible tag. Default PostgreSQL memory
+tuning is reduced for a 16 GB VM running observability alongside the database.
+
+Check the database and TimescaleDB extension:
+
+```sh
+podman compose --env-file .env -p stock_trading_market_db -f postgres/compose.yml exec market_db \
+  sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT version(); SELECT extname, extversion FROM pg_extension WHERE extname = '\''timescaledb'\'';"'
+```
+
+The application must initialize its schema and rebuild its market history and
+account setup on a fresh database. Do not resume trading until it is ready.
+
+### Caddy / Schwab OAuth callback
+
+```sh
+podman compose --env-file .env -p stock_trading_caddy -f caddy/compose.yml up -d
+podman compose --env-file .env -p stock_trading_caddy -f caddy/compose.yml logs --tail=50
+```
+
+The default callback remains `https://127.0.0.1:8010/schwab/callback`.
+The upstream for the native macOS app is `host.containers.internal:8002`
+(the app must be listening on a reachable interface, as configured in its
+mac-local profile). Set `OAUTH_UPSTREAM_ACTIVE=app:8000` only for a
+containerized application connected to the same network.
+
+Caddy creates a **new** local CA in its Podman volume. If your browser or
+OAuth client does not trust the certificate, export the public root certificate
+from this container and deliberately trust it in macOS Keychain Access:
+
+```sh
+podman cp schwab_oauth_tls:/data/caddy/pki/authorities/local/root.crt ./caddy-local-root.crt
+```
+
+Verify that the certificate is from your local Caddy instance before trusting it;
+do not export or share the private key. Do not disable TLS verification.
+The callback endpoint must continue to match the registered Schwab redirect URI.
+
+Stop each project independently using its compose file and project name:
+
+```sh
+podman compose --env-file .env -p stock_trading_caddy -f caddy/compose.yml down
+podman compose --env-file .env -p stock_trading_market_db -f postgres/compose.yml down
+```
+
+Do not add `-v` unless you intentionally want to remove the new database or TLS
+certificate volumes. Redis and the app launcher are not changed here.

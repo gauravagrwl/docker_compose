@@ -36,6 +36,16 @@ transforms:
         . = merge(., object!(parsed))
       }
 
+      # Preserve the Engine/Terminal application identifier from structured
+      # JSON emitted by the app container. Other container and file sources
+      # retain the existing collector-derived identity.
+      if source_kind == "docker" && (application == "stock_trading_app" || application == "/stock_trading_app") {
+        declared_application = to_string(.application) ?? ""
+        if declared_application == "percent_engine" || declared_application == "percent_terminal" {
+          application = declared_application
+        }
+      }
+
       # Prefer the application's RFC3339 timestamp, then the source timestamp.
       # Numeric _timestamp is epoch microseconds.
       ts = parse_timestamp(.timestamp, format: "%+") ?? parse_timestamp(observed, format: "%+") ?? now()
